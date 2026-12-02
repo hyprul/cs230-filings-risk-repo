@@ -1,0 +1,13 @@
+data/
+*.zip
+**/out/*.parquet
+tenk_*/
+emb_cache/
+__pycache__/
+.venv/
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.log

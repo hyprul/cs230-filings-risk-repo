@@ -1,0 +1,47 @@
+{
+ "ridge_fund": {
+  "fund": true,
+  "alpha": 0.01
+ },
+ "ridge_text": {
+  "text": true,
+  "k": 256,
+  "alpha": 4641.588833612773
+ },
+ "ridge_text_change": {
+  "text": true,
+  "change": true,
+  "k": 256,
+  "alpha": 2154.4346900318824
+ },
+ "mlp_fund": {
+  "fund": true,
+  "k": null,
+  "hidden": [
+   64
+  ],
+  "dropout": 0.1,
+  "wd": 0.01
+ },
+ "mlp_text": {
+  "fund": true,
+  "text": true,
+  "k": 32,
+  "hidden": [
+   64
+  ],
+  "dropout": 0.3,
+  "wd": 0.01
+ },
+ "mlp_text_change": {
+  "fund": true,
+  "text": true,
+  "change": true,
+  "k": 32,
+  "hidden": [
+   64
+  ],
+  "dropout": 0.3,
+  "wd": 0.0001
+ }
+}

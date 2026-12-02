@@ -1,0 +1,13 @@
+torch>=2.2
+transformers>=4.40
+edgartools
+yfinance
+numpy
+pandas
+pyarrow
+scikit-learn
+scipy
+matplotlib
+requests
+tqdm
+lxml

@@ -1,0 +1,218 @@
+\documentclass{article}
+
+% CS230 project milestone template, built on the official NeurIPS 2026 style file.
+% It uses the same setup as proposal_template/ and final_report_template/ so the
+% proposal, milestone, and final report share one look. Keep the [final] option: it
+% prints the author block and omits line numbers.
+% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
+% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[final,nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsmath}\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+\usepackage{placeins}       % keep floats before the references
+% Page limit for the milestone, used in the text below. Update it here only.
+\newcommand{\pagelimit}{3}
+
+% Submission: upload this PDF on Gradescope.
+
+% ---------------------------------------------------------------------------------------
+% Results are NOT typed by hand. Running `python -m src.step8_report_assets` writes
+% data_summary.tex, results_vol.tex, results_port.tex, fig_curve.pdf and fig_cumret.pdf
+% into this folder; until then, red placeholders are shown.
+% ---------------------------------------------------------------------------------------
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+% Dataset counts, tables and the figure are generated from the experiment outputs.
+\input{data_summary.tex}
+
+\title{Reading Between the Filings: Forecasting Risk\\ and Learning Portfolios from S\&P 500 Disclosures \\[0.4em]
+  \large (Natural Language Processing --- Application: Finance)}
+
+\author{%
+  Sean Huang \\
+  \texttt{donsean@stanford.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+Public companies describe their risks and outlook in annual 10-K filings. These documents
+are long and largely repeated from year to year, but the parts that change can carry
+information about what lies ahead \cite{cohen2020lazy}. We study whether a neural network
+that reads these disclosures can forecast how volatile a company's stock will be, and
+whether those forecasts produce better portfolios. Volatility is the core target because,
+unlike returns, it is substantially predictable \cite{kogan2009predicting}.
+
+The input to our algorithm is, for an S\&P 500 company at a quarterly decision date, the
+Risk Factors (Item 1A) and Management's Discussion and Analysis (Item 7) sections of its
+latest 10-K, its trailing volatility, and (in the full study) its financial ratios and the
+change since its prior 10-K. A frozen FinBERT encoder followed by a multilayer perceptron
+outputs the predicted log realized volatility over the next quarter, which we convert into
+inverse-volatility portfolio weights. As a stretch goal, a second network outputs portfolio
+weights directly and is trained end-to-end on the negative Sharpe ratio.
+
+\textbf{Changes since the proposal.} The topic and goals are unchanged. For this milestone
+we ran the complete pipeline on a \emph{proof-of-concept} subset of recent data (Section~\ref{sec:data})
+to validate it end to end on real filings before the full 2011--2025 run. All results in the
+final report will come from the full run; the numbers here only validate the pipeline. We also made three
+design decisions: financial-statement ratios will serve as a ``numbers-only'' control, so the
+claim tested is that text helps \emph{beyond} fundamentals; we use AdamW, Adam with decoupled
+weight decay \cite{loshchilov2019decoupled}; and the Sharpe-loss model is regularized toward
+the core model's portfolio with a KL penalty (Section~\ref{sec:approach}).
+
+\section{Dataset}\label{sec:data}
+\textbf{Proof-of-concept data.} We took the 100 largest current S\&P 500 members and, for
+each, the first 10-K filed in 2025 and in 2026 from SEC EDGAR (public-domain filings),
+extracting Items 1A and 7 with the \texttt{edgartools} library and a heading-based fallback.
+Of \nFilingsRaw{} filings collected, we dropped those with a section under 200 words; nearly all
+come from six companies that incorporate MD\&A by reference to a separate exhibit or use a
+non-standard layout. This leaves \nFilings{} filings from \nFirms{} companies, with median
+section lengths of \medWordsRF{} (Item 1A) and \medWordsMDA{} words (Item 7). Seven companies
+with September--November fiscal years had not yet filed in 2026, and Exxon's filings could not
+be retrieved. Daily adjusted prices (Sep 2024--Nov 2026) come from Yahoo Finance. Selecting
+companies by \emph{today's} index list and market capitalization uses information from after
+the sample period (look-ahead and survivorship bias); the full run will use point-in-time
+membership instead.
+
+\textbf{Preprocessing.} Each section is tokenized and split into 510-token chunks (at most 64
+per section, evenly subsampled); each chunk is encoded by the frozen FinBERT of
+\citet{huang2023finbert}, pretrained on 10-K/10-Q filings, earnings calls and analyst
+reports; last-layer states are mean-pooled over tokens and chunks are averaged, giving one
+768-dimensional vector per section. A GICS sector one-hot stands in for financial ratios,
+which are not yet collected. Features are standardized with training statistics. The target
+is $y = \log \hat\sigma$, the annualized standard deviation of daily log returns over the 63
+trading days after each decision date; trailing volatility uses the 63 days before it.
+
+\textbf{Panel and splits.} At the first trading day of each quarter from April 2025 to July
+2026, each company contributes one row using only its latest 10-K filed \emph{before} that
+date: \nRows{} rows in total. We split strictly by time: train = the first \qTrain{} quarters
+(\nTrain{} rows), validation = the last \qVal{} (\nVal{} rows, April and July 2026). Because 2025
+is the first year collected, only validation rows have a prior filing (\pctPrevVal\%), so the
+change features cannot be trained on this subset; they require the multi-year data.
+
+\section{Approach}\label{sec:approach}
+The pipeline (data collection, embedding, panel construction, training, backtesting and
+report generation) is implemented in PyTorch \cite{paszke2019pytorch} and Hugging Face
+Transformers \cite{wolf2020transformers}, and is covered by an end-to-end test on synthetic
+data with a planted signal.
+
+\textbf{Core model.} For company $i$ at date $t$, with section embeddings
+$e_{i,t} \in \mathbb{R}^{2\times768}$, trailing log volatility $v_{i,t}$ and controls $f_{i,t}$, an
+MLP $g_\phi$ predicts $\hat y_{i,t} = g_\phi([e_{i,t}, v_{i,t}, f_{i,t}])$ and minimizes the mean
+squared error on the (standardized) target, using AdamW, Xavier initialization
+\cite{glorot2010understanding}, dropout 0.2 \cite{srivastava2014dropout} and early stopping.
+In the full model the input also includes the change since the prior filing,
+$e_{i,t}-e_{i,t-1}$, and the cosine similarity of each section. With only \nTrain{} training rows,
+we compare two variants: the full 1{,}536-dimensional embedding (hidden layers 256 and 64), and
+a compressed version that projects the embeddings onto 32 principal components fitted on the
+training filings (one hidden layer of 32, weight decay $10^{-2}$). Forecasts become
+inverse-volatility weights $w_{i,t} = \hat\sigma_{i,t}^{-1} / \sum_j \hat\sigma_{j,t}^{-1}$, held for
+the following quarter.
+
+\textbf{Protocol and baselines.} The validation quarters are never used for any choice: the
+ridge penalty and the number of MLP epochs are selected on the last training quarter, after
+which models are refit on all training quarters. MLP results average five random seeds.
+Baselines are (1) trailing volatility as the forecast, (2) a linear calibration of it,
+(3) ridge regression on trailing volatility plus sector, and (4) ridge with the text
+embeddings added. In the full run, ridge and an MLP on financial ratios without text are the
+key controls.
+
+\textbf{Stretch: Sharpe-loss network.} A shared network $f_\theta$ scores each company and
+$w_t = \mathrm{softmax}(f_\theta(x_t)/\tau)$ gives long-only weights. With $R_d = w_t^\top r_d$ the
+portfolio's daily returns over the holding quarter, each quarter is one training example:
+\[
+\mathcal{L}_t(\theta) = -\frac{\mathrm{mean}_d(R_d)}{\mathrm{std}_d(R_d)+\epsilon}
+ + \beta\, \mathrm{KL}\big(w_t \,\|\, w_t^{\mathrm{ref}}\big) + \lambda \lVert w_t - w_{t-1} \rVert_1 ,
+\]
+following \citet{zhang2020deep}. The reference $w^{\mathrm{ref}}$ is the core model's
+inverse-volatility portfolio, so $\beta$ interpolates between the core model and an
+unconstrained network; the KL term also prevents the softmax from collapsing onto a few
+stocks. It is implemented and tested on synthetic data, but with only four training quarters
+(four examples) it is not meaningful on this subset.
+
+\paragraph{Remaining work.} In order: (1) the full 2011--2025 run with point-in-time
+membership (about 7{,}500 filings, roughly 75 times this subset), adding financial ratios and
+the change features; (2) tuning the core model (width, dropout, weight decay, PCA size) on the
+validation years, with repeated seeds; (3) training the Sharpe-loss network with a sweep over
+$\beta$; (4) attribution of predicted risk to sections and passages; (5) a single evaluation
+on the 2023--2025 test years, with block-bootstrap tests of Sharpe differences
+\cite{ledoit2008robust}; (6) the final report and a demo.
+
+\section{Partial Results}
+Table~\ref{tab:vol} reports volatility forecasts on the two validation quarters, and
+Table~\ref{tab:port} the corresponding portfolios. Our primary metric is validation MSE of log
+volatility; confidence intervals come from a bootstrap that resamples companies.
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \input{results_vol.tex}
+  \caption{Next-quarter log-volatility forecasts, validation quarters (April and July 2026).
+  $\Delta$MSE: difference from trailing volatility (negative is better), with a 95\% interval
+  from a company-level bootstrap. Rank corr.: mean within-quarter correlation between predicted
+  and realized log volatility. MLP rows also use the sector one-hot; mean over 5 seeds $\pm$ s.d.}
+  \label{tab:vol}
+\end{table}
+
+\begin{table}[!ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \input{results_port.tex}
+  \caption{Validation portfolios, April 1 -- September 29, 2026 (125 trading days; annualized,
+  risk-free rate taken as 0). Turnover: mean change in weights between quarters. $p$:
+  block-bootstrap $p$-value of the Sharpe difference vs.\ the trailing-volatility portfolio.}
+  \label{tab:port}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\linewidth]{fig_results.pdf}
+  \caption{Left: MLP train and held-out MSE per epoch (seed 0; held-out = last training quarter,
+  used for early stopping). Right: validation growth of \$1.}
+  \label{fig:results}
+\end{figure}
+
+\textbf{Discussion.} On this small subset, no model beats the naive forecast reliably:
+trailing volatility alone reaches a validation $R^2$ of 0.74, and every 95\% interval for the
+difference includes zero or favors the baseline. The text models show high variance: adding
+the embeddings cuts training MSE from 0.09 (ridge + sector) to 0.05 but does not lower validation MSE, as
+expected with \nTrain{} rows and 1{,}536 text features. Compressing to 32 principal components
+narrows the gap (0.052 vs.\ 0.062) and gives the highest rank correlation of the text models. Much
+of their remaining error is a level shift: average log volatility rose by 0.12 from the
+training to the validation quarters, and the text models underpredict by 0.08--0.11. They appear to
+partly memorize company-level volatility from a training period that included the April 2025
+shock (a calibration fitted on that period likewise makes the linear baseline worse than the raw one). Since
+inverse-volatility weights depend only on relative forecasts, the portfolios are a fairer test
+of ranking. The text-based portfolios had slightly lower volatility and drawdown and a slightly
+higher Sharpe ratio than the trailing-volatility portfolio, none significant over 125 days, and
+far lower turnover (0.02 vs.\ 0.17), because filing text changes only once a year. Equal weight
+earned the highest Sharpe ratio in this strongly rising market. The pipeline works end to end on
+real filings; the results are dominated by variance and regime shift, which the full 15-year
+run, the financial-ratio controls and the change features are designed to address.
+
+\FloatBarrier
+\section*{References}
+\renewcommand{\bibsection}{}
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}

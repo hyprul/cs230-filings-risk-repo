@@ -1,0 +1,17 @@
+\begin{tabular}{llcccccc}
+\toprule
+Inputs & Hidden & PCA $k$ & Dropout & Weight decay & Epoch & Train MSE & Val MSE \\
+\midrule
+Fundamentals & [64] & -- & 0.1 & 0.01 & 16 & 0.1437 & 0.0635 \\
+Fundamentals & [64] & -- & 0.1 & 0.0001 & 16 & 0.1437 & 0.0636 \\
+Fundamentals & [64] & -- & 0.3 & 0.0001 & 20 & 0.1443 & 0.0640 \\
+\midrule
++ text & [64] & 32 & 0.3 & 0.01 & 25 & 0.1322 & 0.0601 \\
++ text & [64] & 32 & 0.3 & 0.0001 & 25 & 0.1322 & 0.0602 \\
++ text & [256, 64] & 32 & 0.1 & 0.01 & 3 & 0.1295 & 0.0610 \\
+\midrule
++ text + change & [64] & 32 & 0.3 & 0.0001 & 40 & 0.1225 & 0.0675 \\
++ text + change & [64] & 32 & 0.3 & 0.01 & 40 & 0.1225 & 0.0675 \\
++ text + change & [64] & 128 & 0.3 & 0.01 & 39 & 0.1064 & 0.0716 \\
+\bottomrule
+\end{tabular}
