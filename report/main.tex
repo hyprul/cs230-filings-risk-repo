@@ -276,7 +276,7 @@ Code is available at: \url{https://github.com/hyprul/cs230-filings-risk-repo}.
 This is a single-author project; Sean Huang carried out all of the work.
 
 \section{AI Disclosure}
-Claude (Anthropic) was used in this project. It collaborated with me on the code, writing most of it (data
+Claude (Anthropic) was used in this project. It collaborated with me on the code, generating it (data
 collection, panel construction, models, backtests, and the scripts that generate the tables and figures)
 under my direction, debugging it, and running the experiments; it assisted with literature search, brainstorming and outlining; it
 explained technical concepts; and it helped draft the descriptions of the dataset and methods, which I
@@ -299,16 +299,12 @@ rather than replaced my authorship.
 
 \begin{table}[!ht]
   \centering
-  \small
+  \footnotesize
   \input{table_sweep.tex}
   \caption{Hyperparameter search (validation MSE, seed 0): best three of the \nSweep{} configurations per
   input set. Epoch: early-stopping epoch.}
   \label{tab:sweep}
-\end{table}
-
-\begin{table}[!ht]
-  \centering
-  \small
+  \vspace{4pt}
   \input{table_beta.tex}
   \caption{Sharpe-loss network: validation Sharpe ratio for each KL weight $\beta$.}
   \label{tab:beta}
